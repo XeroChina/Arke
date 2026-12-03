@@ -531,6 +531,16 @@ struct PendingNav {
     from_home: Option<bool>,
 }
 
+/// What a silent sign-in with saved credentials came to.
+enum AutoLogin {
+    /// Signed in; the folder is listed again.
+    SignedIn,
+    /// No saved credentials for this share.
+    NoCredentials,
+    /// The saved password was rejected.
+    Rejected,
+}
+
 #[derive(Default, Clone, Copy, Debug)]
 pub(crate) struct Metrics {
     pub(crate) first_frame: Option<Duration>,
@@ -920,6 +930,9 @@ pub(crate) struct Explorer {
     pub(crate) showing_cached: bool,
     /// Changes on every navigation; auto-retry only reopens if the user hasn't gone elsewhere.
     retry_token: u64,
+    /// The share a silent sign-in with saved credentials was tried for, so a failure right after
+    /// the retry doesn't start another attempt (and loop).
+    auto_login: Option<PathBuf>,
     last_timing: Option<ListTiming>,
     started_at: Instant,
     pub(crate) metrics: Metrics,
@@ -1203,6 +1216,7 @@ impl Explorer {
             error_action: None,
             showing_cached: false,
             retry_token: 0,
+            auto_login: None,
             last_timing: None,
             started_at,
             metrics: Metrics::default(),
@@ -1452,6 +1466,7 @@ impl Explorer {
             self.error = None;
             self.failed = None;
             self.error_action = None;
+            self.auto_login = None;
             self.notice = None;
             self.renaming = None;
             self.rename_when_appears = None;
@@ -2126,6 +2141,71 @@ impl Explorer {
         }
     }
 
+    /// A share asked for credentials: sign in with the saved ones in the background and list the
+    /// folder again. `true` while that runs, so no error is shown yet.
+    fn sign_in_with_saved(&mut self, path: &Path, error: &str, cx: &mut Context<Self>) -> bool {
+        let Some(share) = arke_core::net::share_root(path) else {
+            return false;
+        };
+        // Already tried for this share (and the listing failed again): ask the user instead of
+        // looping.
+        if self
+            .auto_login
+            .as_ref()
+            .is_some_and(|tried| crate::global_search::same_path(tried, &share))
+        {
+            return false;
+        }
+        let shell = Arc::clone(&self.services.shell);
+        let target = path.to_path_buf();
+        let reason = error.to_owned();
+        let (tx, rx) = flume::bounded(1);
+        spawn_thread("net-auto-login", move || {
+            // Reading the store and connecting both touch the filesystem and the network.
+            let outcome = match crate::net_creds::get(&share) {
+                Some((user, password)) => {
+                    let request = crate::shell::NetConnect {
+                        share: share.clone(),
+                        drive: None,
+                        credentials: Some((user, password)),
+                        remember: true,
+                    };
+                    if shell.net_connect(&request).is_ok() {
+                        AutoLogin::SignedIn
+                    } else {
+                        AutoLogin::Rejected
+                    }
+                }
+                None => AutoLogin::NoCredentials,
+            };
+            let _ = tx.send(outcome);
+        });
+        cx.spawn(async move |this, cx| {
+            let _ = this.update(cx, |this, cx| match rx.recv_async().await {
+                Ok(AutoLogin::SignedIn) => {
+                    this.auto_login = Some(share);
+                    // Listed again over the signed-in session.
+                    this.navigate(target, NavKind::Refresh, cx);
+                }
+                Ok(AutoLogin::Rejected) => {
+                    // The saved password no longer works: the dialog asks for a new one.
+                    this.auto_login = Some(share);
+                    this.list_failed(
+                        target,
+                        t!("net.bad_login").into_owned(),
+                        FailKind::NeedsLogin,
+                        cx,
+                    );
+                }
+                Ok(AutoLogin::NoCredentials) | Err(_) => {
+                    this.list_failed(target, reason, FailKind::NeedsLogin, cx);
+                }
+            });
+        })
+        .detach();
+        true
+    }
+
     /// The folder asked for can't be listed: stay put and say why (or show the error page).
     fn list_failed(
         &mut self,
@@ -2135,6 +2215,13 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         let failed_nav = self.pending.take();
+        // A share that wants credentials: sign in with the saved ones and list it again, so a
+        // remembered location opens without asking a second time.
+        if kind == FailKind::NeedsLogin && self.sign_in_with_saved(&path, &error, cx) {
+            self.show_loading = true;
+            cx.notify();
+            return;
+        }
         let restore = failed_nav
             .as_ref()
             .is_some_and(|p| p.kind != NavKind::Refresh);
