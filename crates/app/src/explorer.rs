@@ -2181,7 +2181,8 @@ impl Explorer {
             let _ = tx.send(outcome);
         });
         cx.spawn(async move |this, cx| {
-            let _ = this.update(cx, |this, cx| match rx.recv_async().await {
+            let outcome = rx.recv_async().await;
+            let _ = this.update(cx, |this, cx| match outcome {
                 Ok(AutoLogin::SignedIn) => {
                     this.auto_login = Some(share);
                     // Listed again over the signed-in session.
