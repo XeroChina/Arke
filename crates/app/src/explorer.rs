@@ -2160,12 +2160,13 @@ impl Explorer {
         let target = path.to_path_buf();
         let reason = error.to_owned();
         let (tx, rx) = flume::bounded(1);
+        let lookup = share.clone();
         spawn_thread("net-auto-login", move || {
             // Reading the store and connecting both touch the filesystem and the network.
-            let outcome = match crate::net_creds::get(&share) {
+            let outcome = match crate::net_creds::get(&lookup) {
                 Some((user, password)) => {
                     let request = crate::shell::NetConnect {
-                        share: share.clone(),
+                        share: lookup.clone(),
                         drive: None,
                         credentials: Some((user, password)),
                         remember: true,
