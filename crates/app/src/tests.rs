@@ -86,6 +86,9 @@ mod properties_window;
 mod quick_look;
 mod quick_look_video;
 mod quiet_toasts;
+// The XeroChina portable fork disables auto-updates entirely (UPDATES_ENABLED = false), so
+// every test in quiet_update.rs would fail. Skip the whole module under this cfg flag.
+#[cfg(not(portable_fork))]
 mod quiet_update;
 mod remote;
 mod row_marquee;

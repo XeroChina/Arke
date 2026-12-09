@@ -563,6 +563,7 @@ fn network_menus_keep_the_folder_order(cx: &mut TestAppContext) {
             "menu.rename",
             "-",
             "sidebar.search_network",
+            "sidebar.edit_credentials",
             "sidebar.forget_share",
             "-",
             "menu.open_terminal",
