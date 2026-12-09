@@ -312,7 +312,7 @@ fn parse_triple(v: &str) -> Result<(u64, u64, u64, u64)> {
     let b = parts.next().ok_or_else(|| anyhow::anyhow!("unrecognized version: {v}"))?;
     let c = parts.next().ok_or_else(|| anyhow::anyhow!("unrecognized version: {v}"))?;
     // A fourth part (e.g. `0.12.1.1`) is kept as-is; absent means 0.
-    let d = parts.next().unwrap_or(&0);
+    let d = parts.next().unwrap_or(Ok(0));
     match (a, b, c, d) {
         (Ok(a), Ok(b), Ok(c), Ok(d)) => Ok((a, b, c, d)),
         _ => bail!("unrecognized version: {v}"),
