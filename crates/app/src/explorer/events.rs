@@ -441,7 +441,7 @@ impl Explorer {
     }
 
     /// The folder asked for can't be listed: stay put and say why (or show the error page).
-    fn list_failed(
+    pub(super) fn list_failed(
         &mut self,
         path: PathBuf,
         error: String,
@@ -453,6 +453,13 @@ impl Explorer {
         let restore = failed_nav
             .as_ref()
             .is_some_and(|p| p.kind != NavKind::Refresh);
+        // A share that wants credentials: sign in with the saved ones and list it again, so a
+        // remembered location opens without asking a second time.
+        if kind == FailKind::NeedsLogin && self.sign_in_with_saved(&path, &error, cx) {
+            self.show_loading = true;
+            cx.notify();
+            return;
+        }
         if let Some(pending) = failed_nav {
             // Staying put: the folder still on screen gets its own view back
             self.folder_view_on_fail(pending.folder_view, cx);
@@ -486,9 +493,14 @@ impl Explorer {
             error.push_str(&t!("error.auto_retry"));
         }
         // Navigation failed: relist the previous folder to restore watching (the old
-        // watcher stopped when
-        // the generation changed).
-        if restore && let Some(back) = self.current_path().map(Path::to_path_buf) {
+        // watcher stopped when the generation changed).
+        // Skip for NeedsLogin — the user was explicitly asked for a new folder; silently
+        // jumping back makes it look like nothing happened. Keep the old listing visible
+        // with the error banner and Login button instead.
+        if restore
+            && kind != FailKind::NeedsLogin
+            && let Some(back) = self.current_path().map(Path::to_path_buf)
+        {
             self.navigate(back, NavKind::Refresh, cx);
         }
         // Server unreachable: reopen automatically when it comes back (e.g. VPN connects).

@@ -134,6 +134,8 @@ pub(super) enum SidebarAction {
     RenameFavorite(PathBuf),
     /// Remove from the sidebar Network section.
     ForgetShare(PathBuf),
+    /// Edit the saved SMB credentials for a share (opens the sign-in dialog pre-filled).
+    EditNetCredentials(PathBuf),
     /// Remove a saved SFTP/WebDAV location (and its saved password).
     ForgetRemote(PathBuf),
     /// Take back the plain-http sign-in allowed for a WebDAV location (#252).

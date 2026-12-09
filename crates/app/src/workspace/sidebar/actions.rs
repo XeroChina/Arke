@@ -288,6 +288,15 @@ impl Workspace {
                 SettingsStore::global(cx).update(cx, |s, cx| {
                     s.update(|st| st.forget_share(&share), cx);
                 });
+                crate::net_creds::remove(&share);
+            }
+            SidebarAction::EditNetCredentials(share) => {
+                self.open_net_dialog(
+                    crate::net_dialog::NetDialogKind::Login { share },
+                    None,
+                    window,
+                    cx,
+                );
             }
             SidebarAction::ForgetRemote(url) => self.forget_remote(&url, cx),
             SidebarAction::RequireSecure(url) => {

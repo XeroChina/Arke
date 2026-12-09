@@ -88,6 +88,7 @@ mod media;
 mod media_budget;
 mod menu_order;
 mod menu_pin_looks;
+mod net_creds;
 mod net_dialog;
 mod onboarding;
 mod op_center;

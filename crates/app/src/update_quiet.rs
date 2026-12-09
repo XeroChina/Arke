@@ -175,10 +175,11 @@ pub(crate) fn mark_resident(resident: bool, background: bool) {
 
 /// Automatic updates are on and this copy can update itself.
 fn enabled(cx: &mut App) -> bool {
-    crate::settings::SettingsStore::global(cx)
-        .read(cx)
-        .settings
-        .update_auto
+    crate::update::UPDATES_ENABLED
+        && crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .update_auto
         && host(cx).can_update()
 }
 

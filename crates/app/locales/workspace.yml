@@ -779,6 +779,17 @@ sidebar.forget_share:
   ru: "Удалить из этого списка"
   fr: "Retirer de cette liste"
   ko: "이 목록에서 제거"
+sidebar.edit_credentials:
+  en: "Edit credentials…"
+  zh-TW: 變更登入資訊…
+  zh-CN: 修改凭据…
+  de: "Anmeldeinformationen bearbeiten…"
+  es: "Editar credenciales…"
+  pt-BR: "Editar credenciais…"
+  ja: 認証情報を編集…
+  ru: "Изменить учетные данные…"
+  fr: "Modifier les identifiants…"
+  ko: "인증 정보 편집…"
 palette.workspace:
   en: Workspace
   zh-TW: 工作區

@@ -70,6 +70,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         | A::ShelfClear
         | A::CloseTab(_)
         | A::CloseSide(_) => Icon::Close,
+        A::EditNetCredentials(_) => Icon::Settings,
         A::DuplicateTab(_) => Icon::TabNew,
         A::NewTab => Icon::Plus,
         A::OpenWorkspaces | A::SaveWorkspace => Icon::Workspaces,
@@ -119,6 +120,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::DiskCleanup(_) => "cleanup",
         A::ToggleSearchNetwork(_) => "search_net",
         A::ForgetShare(_) | A::ForgetRemote(_) => "forget",
+        A::EditNetCredentials(_) => "edit_creds",
         A::RequireSecure(_) => "secure",
         A::OpenTerminal(_) => "terminal",
         A::OpenInExplorer(_) => "open_explorer",
@@ -207,6 +209,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::DiskCleanup(_)
         | A::ToggleSearchNetwork(_)
         | A::ForgetShare(_)
+        | A::EditNetCredentials(_)
         | A::ForgetRemote(_)
         | A::RequireSecure(_)
         | A::MapDrive => 2,
@@ -418,6 +421,10 @@ impl Workspace {
                 ));
             }
             if net_place {
+                items.push(row(
+                    t!("sidebar.edit_credentials"),
+                    SidebarAction::EditNetCredentials(place.clone()),
+                ));
                 items.push(row(
                     t!("sidebar.forget_share"),
                     SidebarAction::ForgetShare(place.clone()),

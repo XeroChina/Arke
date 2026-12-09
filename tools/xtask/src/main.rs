@@ -76,12 +76,12 @@ fn root() -> PathBuf {
 }
 
 /// On 0.x a major change only bumps the minor version, as in Cargo.
-const fn apply(bump: Bump, (major, minor, patch): (u64, u64, u64)) -> (u64, u64, u64) {
+const fn apply(bump: Bump, (major, minor, patch, sub): (u64, u64, u64, u64)) -> (u64, u64, u64, u64) {
     match bump {
-        Bump::Major if major == 0 => (0, minor + 1, 0),
-        Bump::Major => (major + 1, 0, 0),
-        Bump::Minor => (major, minor + 1, 0),
-        Bump::Patch => (major, minor, patch + 1),
+        Bump::Major if major == 0 => (0, minor + 1, 0, 0),
+        Bump::Major => (major + 1, 0, 0, 0),
+        Bump::Minor => (major, minor + 1, 0, 0),
+        Bump::Patch => (major, minor, patch + 1, 0),
     }
 }
 
@@ -295,7 +295,7 @@ fn cargo_toml() -> PathBuf {
 }
 
 /// Workspace version (`[workspace.package] version`).
-fn current_version() -> Result<(u64, u64, u64)> {
+fn current_version() -> Result<(u64, u64, u64, u64)> {
     let path = cargo_toml();
     let text =
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
@@ -306,20 +306,29 @@ fn current_version() -> Result<(u64, u64, u64)> {
     parse_triple(line.split('"').nth(1).unwrap_or_default())
 }
 
-fn parse_triple(v: &str) -> Result<(u64, u64, u64)> {
+fn parse_triple(v: &str) -> Result<(u64, u64, u64, u64)> {
     let mut parts = v.split('.').map(str::parse::<u64>);
-    match (parts.next(), parts.next(), parts.next()) {
-        (Some(Ok(a)), Some(Ok(b)), Some(Ok(c))) => Ok((a, b, c)),
+    let a = parts.next().ok_or_else(|| anyhow::anyhow!("unrecognized version: {v}"))?;
+    let b = parts.next().ok_or_else(|| anyhow::anyhow!("unrecognized version: {v}"))?;
+    let c = parts.next().ok_or_else(|| anyhow::anyhow!("unrecognized version: {v}"))?;
+    // A fourth part (e.g. `0.12.1.1`) is kept as-is; absent means 0.
+    let d = parts.next().unwrap_or(&0);
+    match (a, b, c, d) {
+        (Ok(a), Ok(b), Ok(c), Ok(d)) => Ok((a, b, c, d)),
         _ => bail!("unrecognized version: {v}"),
     }
 }
 
-fn fmt_triple((a, b, c): (u64, u64, u64)) -> String {
-    format!("{a}.{b}.{c}")
+fn fmt_triple((a, b, c, d): (u64, u64, u64, u64)) -> String {
+    if d == 0 {
+        format!("{a}.{b}.{c}")
+    } else {
+        format!("{a}.{b}.{c}.{d}")
+    }
 }
 
 /// Version the pending changesets lead to (patch if there are none).
-fn next_version(changes: &[Change]) -> Result<(u64, u64, u64)> {
+fn next_version(changes: &[Change]) -> Result<(u64, u64, u64, u64)> {
     Ok(apply(pending_bump(changes), current_version()?))
 }
 
@@ -424,7 +433,10 @@ fn release_version(channel: &str, args: &[String]) -> Result<String> {
                 "{} unused changesets: run cargo xtask version before a stable release",
                 changes.len()
             );
-            Ok(fmt_triple(current_version()?))
+            // This fork's portable build uses a 4-part version (0.12.1.1) to distinguish it
+            // from the upstream release; Cargo only accepts 3 parts in Cargo.toml, so the
+            // fourth part is added here.
+            Ok(format!("{}.1", fmt_triple(current_version()?)))
         }
         "rc" => {
             let next = fmt_triple(next_version(&changes)?);
@@ -1276,16 +1288,23 @@ mod tests {
 
     #[test]
     fn bumps_follow_cargo_for_zero_versions() {
-        assert_eq!(apply(Bump::Patch, (0, 1, 0)), (0, 1, 1));
-        assert_eq!(apply(Bump::Minor, (0, 1, 3)), (0, 2, 0));
-        assert_eq!(apply(Bump::Major, (0, 1, 3)), (0, 2, 0));
-        assert_eq!(apply(Bump::Major, (1, 2, 3)), (2, 0, 0));
-        assert_eq!(apply(Bump::Minor, (1, 2, 3)), (1, 3, 0));
+        assert_eq!(apply(Bump::Patch, (0, 1, 0, 0)), (0, 1, 1, 0));
+        assert_eq!(apply(Bump::Minor, (0, 1, 3, 0)), (0, 2, 0, 0));
+        assert_eq!(apply(Bump::Major, (0, 1, 3, 0)), (0, 2, 0, 0));
+        assert_eq!(apply(Bump::Major, (1, 2, 3, 0)), (2, 0, 0, 0));
+        assert_eq!(apply(Bump::Minor, (1, 2, 3, 0)), (1, 3, 0, 0));
+    }
+
+    #[test]
+    fn a_fourth_version_part_is_kept() {
+        assert_eq!(apply(Bump::Patch, (0, 12, 1, 1)), (0, 12, 2, 0));
+        assert_eq!(parse_triple("0.12.1.1").unwrap(), (0, 12, 1, 1));
+        assert_eq!(parse_triple("0.12.3").unwrap(), (0, 12, 3, 0));
     }
 
     #[test]
     fn parses_version_triples() {
-        assert_eq!(parse_triple("0.12.3").unwrap(), (0, 12, 3));
+        assert_eq!(parse_triple("0.12.3").unwrap(), (0, 12, 3, 0));
         let err = parse_triple("1.x").unwrap_err();
         assert_eq!(err.to_string(), "unrecognized version: 1.x");
     }

@@ -26,6 +26,10 @@ use crate::build_info::{self, Channel};
 /// taking over).
 pub(crate) const AFTER_UPDATE_ARG: &str = "--after-update";
 
+/// Updates are disabled in this fork's portable build. The interface and code are kept so the
+/// Settings page and the sidebar badge still work; every check and download is short-circuited.
+pub(crate) const UPDATES_ENABLED: bool = false;
+
 // ───────────────────────── Version ─────────────────────────
 
 /// SemVer, only as much as comparison needs.
@@ -812,6 +816,9 @@ impl UpdateState {
 
 /// Check for updates in the background; results go to [`UpdateState`].
 pub(crate) fn start_check(channel: Channel, cx: &mut App) {
+    if !UPDATES_ENABLED {
+        return;
+    }
     if matches!(
         UpdateState::get(cx),
         UpdateState::Checking | UpdateState::Downloading(..)
@@ -1152,6 +1159,9 @@ const CHECK_EVERY_SECS: u64 = 50 * 60;
 /// Automatic check after startup and on the hourly timer: when enabled and at least
 /// [`CHECK_EVERY_SECS`] since the last check.
 pub(crate) fn auto_check(cx: &mut App) {
+    if !UPDATES_ENABLED {
+        return;
+    }
     let settings = crate::settings::SettingsStore::global(cx)
         .read(cx)
         .settings

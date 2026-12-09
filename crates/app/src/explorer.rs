@@ -15,6 +15,7 @@ use arke_core::{
     DirModel, DirService, Entry, Fs, Gen, History, IoEvent, ListTiming, NavKind, NavPage,
     SearchResults, SearchService, Selection, SortSpec, TypeAhead,
 };
+use arke_core::net::FailKind;
 use gpui::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding, Pixels, ScrollStrategy,
     SharedString, Subscription, Task, UniformListScrollHandle, Window, actions, prelude::*, px,
@@ -343,6 +344,17 @@ pub(crate) enum ErrorAction {
     /// Open this archive with the app Windows has for it: Arke can't read how it is compressed
     /// (#341).
     OpenDefault(PathBuf),
+}
+
+/// Outcome of a silent sign-in attempt with saved credentials.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum AutoLogin {
+    /// The saved credentials connected the share.
+    SignedIn,
+    /// The server rejected the saved password: the dialog asks for a new one.
+    Rejected,
+    /// No saved credentials for this share.
+    NoCredentials,
 }
 
 #[derive(Clone)]
@@ -1055,6 +1067,9 @@ pub(crate) struct Explorer {
     pub(crate) ring: std::rc::Rc<op_view::RingState>,
     /// Error banner button (server unreachable: retry; login needed: log in).
     pub(crate) error_action: Option<ErrorAction>,
+    /// The share whose saved credentials were tried for a silent sign-in (once per share, so
+    /// a wrong password doesn't loop).
+    auto_login: Option<PathBuf>,
     /// The full list of failed items behind an operation's error toast, with the toast's text it
     /// belongs to (it only shows while that text does, #575).
     pub(crate) error_failures: Option<(String, crate::shell::FailureList)>,
@@ -1379,6 +1394,7 @@ impl Explorer {
             hscrollbar_drag: crate::scrollbar::ScrollbarDrag::default(),
             ring: std::rc::Rc::default(),
             error_action: None,
+            auto_login: None,
             error_failures: None,
             error_keys: view::toasts::ErrorKeys::new(cx),
             failed_keys: [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()],
@@ -1562,6 +1578,78 @@ impl Explorer {
         self.media.update(cx, |m, _| {
             m.media_allowed(dir) || (network && m.known_remote(dir))
         })
+    }
+
+    /// A share asked for credentials: sign in with the saved ones in the background and list the
+    /// folder again. `true` while that runs, so no error is shown yet.
+    pub(super) fn sign_in_with_saved(
+        &mut self,
+        path: &Path,
+        error: &str,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(share) = arke_core::net::share_root(path) else {
+            return false;
+        };
+        // Already tried for this share (and the listing failed again): ask the user instead of
+        // looping.
+        if self
+            .auto_login
+            .as_deref()
+            .is_some_and(|tried| tried.to_string_lossy().to_lowercase() == share.to_string_lossy().to_lowercase())
+        {
+            return false;
+        }
+        let shell = Arc::clone(&self.services.shell);
+        let target = path.to_path_buf();
+        let reason = error.to_owned();
+        let (tx, rx) = flume::bounded(1);
+        let lookup = share.clone();
+        spawn_thread("net-auto-login", move || {
+            // Reading the store and connecting both touch the filesystem and the network.
+            let outcome = match crate::net_creds::get(&lookup) {
+                Some((user, password)) => {
+                    let request = crate::shell::NetConnect {
+                        share: lookup.clone(),
+                        drive: None,
+                        credentials: Some((user, password)),
+                        remember: true,
+                    };
+                    if shell.net_connect(&request).is_ok() {
+                        AutoLogin::SignedIn
+                    } else {
+                        AutoLogin::Rejected
+                    }
+                }
+                None => AutoLogin::NoCredentials,
+            };
+            let _ = tx.send(outcome);
+        });
+        cx.spawn(async move |this, cx| {
+            let outcome = rx.recv_async().await;
+            let _ = this.update(cx, |this, cx| match outcome {
+                Ok(AutoLogin::SignedIn) => {
+                    this.auto_login = Some(share);
+                    // Listed again over the signed-in session.
+                    this.navigate(target, NavKind::Refresh, cx);
+                }
+                Ok(AutoLogin::Rejected) => {
+                    // The saved password no longer works: the dialog asks for a new one.
+                    this.auto_login = Some(share);
+                    this.list_failed(
+                        target,
+                        t!("net.bad_login").into_owned(),
+                        FailKind::NeedsLogin,
+                        cx,
+                    );
+                }
+                Ok(AutoLogin::NoCredentials) | Err(_) => {
+                    this.list_failed(target, reason, FailKind::NeedsLogin, cx);
+                }
+            });
+        })
+        .detach();
+        true
     }
 }
 

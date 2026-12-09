@@ -182,6 +182,13 @@ impl NetDialog {
             }
             NetDialogKind::RemoteLogin { .. } => password.focus_handle(cx),
         };
+        // A sign-in for an SMB share: pre-fill the saved credentials, if any.
+        if let NetDialogKind::Login { share } = &kind
+            && let Some((user_name, password_text)) = crate::net_creds::get(share)
+        {
+            user.update(cx, |i, cx| i.set_text(user_name, cx));
+            password.update(cx, |i, cx| i.set_text(password_text, cx));
+        }
         window.focus(&first, cx);
         Self {
             kind,
@@ -377,6 +384,8 @@ impl NetDialog {
             cx.notify();
             return;
         }
+        // Remember the credentials in Arke's own store for a future silent sign-in.
+        let saved = (!user.is_empty()).then(|| (share.clone(), user.clone(), password.clone()));
         let request = NetConnect {
             share,
             drive: self.letter,
@@ -401,6 +410,11 @@ impl NetDialog {
             let _ = this.update(cx, |this, cx| {
                 this.busy = false;
                 this.clear_password(cx);
+                if result.is_ok()
+                    && let Some((share, user, password)) = saved
+                {
+                    crate::net_creds::put(&share, &user, &password);
+                }
                 match result {
                     Ok(()) => cx.emit(NetDialogEvent::Connected),
                     Err(why) => {
