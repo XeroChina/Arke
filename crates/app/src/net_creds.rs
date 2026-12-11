@@ -16,7 +16,6 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::paths;
-
 /// The settings directory: `%APPDATA%\Arke` (or the portable `data` folder). Computed from the
 /// `pub` functions of `arke_platform::paths` since `roaming_dir()` is crate-private there.
 fn settings_dir() -> Option<PathBuf> {
@@ -172,15 +171,10 @@ fn target_key(share: &Path) -> String {
 }
 
 fn random_key() -> Vec<u8> {
-    use windows::Win32::Security::Cryptography::{
-        BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
-    };
     let mut key = vec![0u8; KEY_LEN];
-    // SAFETY: `key` is a valid writable buffer of the reported length.
-    let status = unsafe { BCryptGenRandom(None, &mut key, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
-    if !status.is_ok() {
-        // Extremely unlikely (no RNG); a zero key would still be better than nothing but is
-        // predictable, so fall back to a hash of the clock and the process id.
+    // Ask Windows CNG for random bytes; on a very old system that has no RNG, fall back to a
+    // hash of the clock and the process id (still better than a zero key, which is predictable).
+    if arke_platform::windows::crypto::random_bytes(&mut key).is_none() {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
@@ -199,17 +193,10 @@ fn random_key() -> Vec<u8> {
 fn encrypt(key: &[u8], plain: &[u8]) -> Option<(Vec<u8>, Vec<u8>, Vec<u8>)> {
     let iv = {
         let mut iv = vec![0u8; IV_LEN];
-        use windows::Win32::Security::Cryptography::{
-            BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
-        };
-        // SAFETY: `iv` is a valid writable buffer of the reported length.
-        let status = unsafe { BCryptGenRandom(None, &mut iv, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
-        if !status.is_ok() {
-            return None;
-        }
+        arke_platform::windows::crypto::random_bytes(&mut iv)?;
         iv
     };
-    let data = aes_cbc_encrypt(&key[..32], &iv, plain)?;
+    let data = arke_platform::windows::crypto::aes_256_cbc_encrypt(&key[..32], &iv, plain)?;
     let mac = hmac_sha256(&key[32..], &[&iv, &data]);
     Some((iv, mac.to_vec(), data))
 }
@@ -223,113 +210,7 @@ fn decrypt(key: &[u8], iv: &[u8], mac: &[u8], data: &[u8]) -> Option<Vec<u8>> {
     if !same_bytes(mac, &expected) {
         return None;
     }
-    aes_cbc_decrypt(&key[..32], iv, data)
-}
-
-fn aes_cbc_encrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>> {
-    use windows::Win32::Security::Cryptography::{
-        BCRYPT_AES_ALGORITHM, BCRYPT_BLOCK_PADDING, BCRYPT_KEY_HANDLE,
-        BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS, BCryptCloseAlgorithmProvider, BCryptDestroyKey,
-        BCryptEncrypt, BCryptGenerateSymmetricKey, BCryptOpenAlgorithmProvider,
-    };
-    // SAFETY: all handles are closed and destroyed on every path; the buffers outlive the calls
-    // and are valid for their reported lengths.
-    unsafe {
-        let mut alg = Default::default();
-        let status = BCryptOpenAlgorithmProvider(
-            &mut alg,
-            BCRYPT_AES_ALGORITHM,
-            None,
-            BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS(0),
-        );
-        if !status.is_ok() {
-            return None;
-        }
-        let mut handle = BCRYPT_KEY_HANDLE::default();
-        if !BCryptGenerateSymmetricKey(alg, &mut handle, None, key, 0).is_ok() {
-            let _ = BCryptCloseAlgorithmProvider(alg, 0);
-            return None;
-        }
-        let mut len = 0u32;
-        let mut iv_copy = iv.to_vec();
-        let _ = BCryptEncrypt(
-            handle,
-            Some(data),
-            None,
-            Some(&mut iv_copy),
-            None,
-            &mut len,
-            BCRYPT_BLOCK_PADDING,
-        );
-        let mut out = vec![0u8; len as usize];
-        let mut iv_copy = iv.to_vec();
-        let ok = BCryptEncrypt(
-            handle,
-            Some(data),
-            None,
-            Some(&mut iv_copy),
-            Some(&mut out),
-            &mut len,
-            BCRYPT_BLOCK_PADDING,
-        )
-        .is_ok();
-        let _ = BCryptDestroyKey(handle);
-        let _ = BCryptCloseAlgorithmProvider(alg, 0);
-        if ok {
-            out.truncate(len as usize);
-            Some(out)
-        } else {
-            None
-        }
-    }
-}
-
-fn aes_cbc_decrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>> {
-    use windows::Win32::Security::Cryptography::{
-        BCRYPT_AES_ALGORITHM, BCRYPT_BLOCK_PADDING, BCRYPT_KEY_HANDLE,
-        BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS, BCryptCloseAlgorithmProvider, BCryptDecrypt,
-        BCryptDestroyKey, BCryptGenerateSymmetricKey, BCryptOpenAlgorithmProvider,
-    };
-    // SAFETY: all handles are closed and destroyed on every path; the buffers outlive the calls
-    // and are valid for their reported lengths.
-    unsafe {
-        let mut alg = Default::default();
-        let status = BCryptOpenAlgorithmProvider(
-            &mut alg,
-            BCRYPT_AES_ALGORITHM,
-            None,
-            BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS(0),
-        );
-        if !status.is_ok() {
-            return None;
-        }
-        let mut handle = BCRYPT_KEY_HANDLE::default();
-        if !BCryptGenerateSymmetricKey(alg, &mut handle, None, key, 0).is_ok() {
-            let _ = BCryptCloseAlgorithmProvider(alg, 0);
-            return None;
-        }
-        let mut out = vec![0u8; data.len()];
-        let mut len = 0u32;
-        let mut iv_copy = iv.to_vec();
-        let ok = BCryptDecrypt(
-            handle,
-            Some(data),
-            None,
-            Some(&mut iv_copy),
-            Some(&mut out),
-            &mut len,
-            BCRYPT_BLOCK_PADDING,
-        )
-        .is_ok();
-        let _ = BCryptDestroyKey(handle);
-        let _ = BCryptCloseAlgorithmProvider(alg, 0);
-        if ok {
-            out.truncate(len as usize);
-            Some(out)
-        } else {
-            None
-        }
-    }
+    arke_platform::windows::crypto::aes_256_cbc_decrypt(&key[..32], iv, data)
 }
 
 /// HMAC-SHA256 (RFC 2104) over `parts`, with `key`.

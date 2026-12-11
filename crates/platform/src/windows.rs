@@ -6,6 +6,8 @@ pub mod app_id;
 pub(crate) mod bin_evict;
 pub(crate) mod bin_usage;
 pub mod cloud;
+/// CNG (BCrypt) for the portable credential store — random bytes and AES-256-CBC.
+pub mod crypto;
 pub mod devnotify;
 pub mod dll;
 pub mod dragimage;
