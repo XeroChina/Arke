@@ -12,7 +12,7 @@ use windows::Win32::Security::Cryptography::{
 
 /// Fill `buf` with cryptographically random bytes from the system-preferred RNG.
 /// Returns `None` only on an unexpected failure (no RNG provider — extremely unlikely).
-pub(crate) fn random_bytes(buf: &mut [u8]) -> Option<()> {
+pub fn random_bytes(buf: &mut [u8]) -> Option<()> {
     // SAFETY: `buf` is a valid writable slice of the reported length; no handles outlive the call.
     unsafe {
         BCryptGenRandom(None, buf, BCRYPT_USE_SYSTEM_PREFERRED_RNG)
@@ -23,7 +23,7 @@ pub(crate) fn random_bytes(buf: &mut [u8]) -> Option<()> {
 
 /// AES-256-CBC with PKCS#7 block padding. `key` must be 32 bytes, `iv` must be 16 bytes.
 /// Returns the ciphertext (same length as `plain` plus padding).
-pub(crate) fn aes_256_cbc_encrypt(key: &[u8], iv: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
+pub fn aes_256_cbc_encrypt(key: &[u8], iv: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
     // SAFETY: all handles are closed and destroyed on every path; buffers outlive the calls and
     // are valid for their reported lengths.
     unsafe {
@@ -88,7 +88,7 @@ pub(crate) fn aes_256_cbc_encrypt(key: &[u8], iv: &[u8], plain: &[u8]) -> Option
 }
 
 /// Reverse of [`aes_256_cbc_encrypt`]; verifies padding and returns the plaintext.
-pub(crate) fn aes_256_cbc_decrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>> {
+pub fn aes_256_cbc_decrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Option<Vec<u8>> {
     // SAFETY: handles are cleaned up on every path; buffers outlive the call.
     unsafe {
         let mut alg = Default::default();
