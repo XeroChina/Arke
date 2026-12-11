@@ -824,23 +824,10 @@ fn download_table(repo: &str, version: &str) -> String {
 }
 
 /// Inno Setup's compiler: `ISCC`, or where its installer puts it.
+/// The portable fork never builds installers, so this always returns None —
+/// callers skip build_setup() automatically.
 fn iscc() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("ISCC") {
-        return Some(PathBuf::from(path));
-    }
-    ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"]
-        .iter()
-        .filter_map(std::env::var_os)
-        .map(|base| {
-            let base = PathBuf::from(base);
-            if base.ends_with("Local") {
-                base.join("Programs")
-            } else {
-                base
-            }
-        })
-        .map(|base| base.join("Inno Setup 6").join("ISCC.exe"))
-        .find(|path| path.is_file())
+    None
 }
 
 /// Writes `<file>.sha256` next to `file` and returns the hash.
