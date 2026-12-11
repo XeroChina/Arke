@@ -28,13 +28,16 @@ pub(crate) fn aes_256_cbc_encrypt(key: &[u8], iv: &[u8], plain: &[u8]) -> Option
     // are valid for their reported lengths.
     unsafe {
         let mut alg = Default::default();
-        BCryptOpenAlgorithmProvider(
+        if !BCryptOpenAlgorithmProvider(
             &mut alg,
             BCRYPT_AES_ALGORITHM,
             None,
             BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS(0),
         )
-        .ok()?;
+        .is_ok()
+        {
+            return None;
+        }
 
         let mut handle = BCRYPT_KEY_HANDLE::default();
         if BCryptGenerateSymmetricKey(alg, &mut handle, None, key, 0).is_err() {
@@ -89,13 +92,16 @@ pub(crate) fn aes_256_cbc_decrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Option<
     // SAFETY: handles are cleaned up on every path; buffers outlive the call.
     unsafe {
         let mut alg = Default::default();
-        BCryptOpenAlgorithmProvider(
+        if !BCryptOpenAlgorithmProvider(
             &mut alg,
             BCRYPT_AES_ALGORITHM,
             None,
             BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS(0),
         )
-        .ok()?;
+        .is_ok()
+        {
+            return None;
+        }
 
         let mut handle = BCRYPT_KEY_HANDLE::default();
         if BCryptGenerateSymmetricKey(alg, &mut handle, None, key, 0).is_err() {
