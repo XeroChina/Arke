@@ -1,12 +1,8 @@
 # Static CRT so arke.exe runs without the VC++ redistributable. Windows (MSVC) only: on other
 # targets it stops proc-macros from building (#57).
+# --cfg portable_fork: this is the XeroChina portable fork, auto-updates are disabled.
 [target.'cfg(all(windows, target_env = "msvc"))']
-rustflags = ["-C", "target-feature=+crt-static"]
-
-# This is the XeroChina portable fork: auto-updates are disabled (UPDATES_ENABLED = false),
-# so the entire quiet_update test module would fail. We mark it out with a custom cfg flag.
-[build]
-rustflags = ["--cfg", "portable_fork"]
+rustflags = ["-C", "target-feature=+crt-static", "--cfg", "portable_fork"]
 
 [alias]
 # The workspace has two binaries (arke, arke-indexd)
