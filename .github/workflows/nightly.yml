@@ -48,32 +48,27 @@ jobs:
           cargo xtask sign-check
           cargo xtask build stable --arch x64
           ls -l dist
-      - name: publish (no signing — fork has updates disabled)
+      # Publish without minisign signing: the portable fork has auto-update disabled,
+      # so .minisig files are never verified. Skip xtask publish which requires MINISIGN_SECRET_KEY.
+      - name: publish
         if: steps.changed.outputs.build == 'true' && !inputs.dry_run
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Portable fork: updates are disabled, so minisign signatures are never verified.
-          # Build the exe, compute sha256, and upload directly — skip xtask publish which
-          # hard-requires MINISIGN_SECRET_KEY.
           cargo xtask build stable --arch x64
           VERSION=$(cargo xtask release-version stable)
-          TAG="v${VERSION}"
           EXE="dist/arke-${VERSION}.exe"
           SHA="dist/arke-${VERSION}.exe.sha256"
+          NOTES="dist/arke-${VERSION}.md"
+          TAG="v${VERSION}"
           sha256sum "$EXE" | sed "s|dist/||" > "$SHA"
-          RELEASE_NOTES="dist/arke-${VERSION}.md"
-          # Fallback if the release-notes md wasn't produced (no changesets yet)
-          if [ ! -f "$RELEASE_NOTES" ]; then
-            echo "- Portable build
-- Windows x64 only
-- No auto-update" > "$RELEASE_NOTES"
+          if [ ! -f "$NOTES" ]; then
+            printf -- "- Portable build\n- Windows x64 only\n- No auto-update\n" > "$NOTES"
           fi
-          # Delete existing release tag first if rerun
           gh release delete "$TAG" -y --repo XeroChina/Arke 2>/dev/null || true
           gh release create "$TAG" \
             --title "Arke ${VERSION}" \
-            --notes-file "$RELEASE_NOTES" \
+            --notes-file "$NOTES" \
             --repo XeroChina/Arke \
             "$EXE" "$SHA"
