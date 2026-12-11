@@ -212,6 +212,7 @@ fn code_stays_in_its_layer() {
     // error, and tests of the Windows code.
     const WINDOWS_ONLY: &[&str] = &[
         "app/legacy_tools.rs",
+        "app/net_creds.rs",
         "app/uninstall.rs",
         "app/shell.rs",
         "app/tests/live_preview_save.rs",
