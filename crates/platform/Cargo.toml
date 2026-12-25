@@ -94,6 +94,8 @@ features = [
     "Win32_Security_Authorization",
     # Saved network credentials go to Windows Credential Manager
     "Win32_Security_Credentials",
+    # CNG AES-256-CBC and CSPRNG for the portable SMB credential store (windows/crypto.rs)
+    "Win32_Security_Cryptography",
     # Jump list titles (PKEY_Title)
     "Win32_Storage_EnhancedStorage",
     "Win32_Storage_FileSystem",

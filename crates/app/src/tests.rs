@@ -118,6 +118,7 @@ mod properties_window;
 mod quick_look;
 mod quick_look_video;
 mod quiet_toasts;
+#[cfg(not(portable_fork))]
 mod quiet_update;
 mod remembered_drives;
 mod remote;

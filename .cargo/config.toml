@@ -1,7 +1,7 @@
 # Static CRT so arke.exe runs without the VC++ redistributable. Windows (MSVC) only: on other
 # targets it stops proc-macros from building (#57).
 [target.'cfg(all(windows, target_env = "msvc"))']
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static", "--cfg", "portable_fork"]
 
 [alias]
 # The workspace has two binaries (arke, arke-indexd)

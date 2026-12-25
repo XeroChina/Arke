@@ -173,7 +173,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::WindowMaximize => Icon::WinMax,
         A::WindowRestore => Icon::WinRestore,
         A::WindowClose => Icon::WinClose,
-        A::OpenSettings | A::HomeSettings => Icon::Settings,
+        A::OpenSettings | A::HomeSettings | A::EditNetCredentials(_) => Icon::Settings,
         A::SetSidebarPeek(_) => Icon::Sidebar,
         A::ToggleFollow(true)
         | A::FavoritesAsList(true)
@@ -335,6 +335,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::TabsToSide
         | A::HideHomePart(_)
         | A::HomeSettings
+        | A::EditNetCredentials(_)
         | A::Layout(_) => return None,
     })
 }
@@ -402,6 +403,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::DiskCleanup(_)
         | A::ToggleSearchNetwork(_)
         | A::ForgetShare(_)
+        | A::EditNetCredentials(_)
         | A::ForgetRemote(_)
         | A::RequireSecure(_)
         | A::MapDrive => 2,
@@ -865,6 +867,10 @@ impl Workspace {
                 ));
             }
             if net_place {
+                items.push(row(
+                    t!("sidebar.edit_credentials"),
+                    SidebarAction::EditNetCredentials(place.clone()),
+                ));
                 items.push(row(
                     t!("sidebar.forget_share"),
                     SidebarAction::ForgetShare(place.clone()),

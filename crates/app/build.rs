@@ -315,6 +315,7 @@ fn main() {
     // Arke runs on Windows only for now: say so up front. On other systems the platform layer is
     // stand-ins that answer "unsupported" (`platform/unported.rs`), enough for CI to check that
     // shared code builds there, not for an app that works. `ARKE_UNPORTED=1` builds it anyway.
+    println!("cargo:rustc-check-cfg=cfg(portable_fork)");
     println!("cargo:rerun-if-env-changed=ARKE_UNPORTED");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
         && std::env::var_os("ARKE_UNPORTED").is_none()

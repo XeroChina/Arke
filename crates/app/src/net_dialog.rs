@@ -254,6 +254,13 @@ impl NetDialog {
             }
             NetDialogKind::RemoteLogin { .. } => password.focus_handle(cx),
         };
+        // A sign-in for an SMB share: pre-fill the saved credentials, if any.
+        if let NetDialogKind::Login { share } = &kind
+            && let Some((user_name, password_text)) = crate::net_creds::get(share)
+        {
+            user.update(cx, |i, cx| i.set_text(user_name, cx));
+            password.update(cx, |i, cx| i.set_text(password_text, cx));
+        }
         window.focus(&first, cx);
         Self {
             kind,
@@ -479,6 +486,8 @@ impl NetDialog {
             cx.notify();
             return;
         }
+        // Remember the credentials in Arke's own store for a future silent sign-in.
+        let saved = (!user.is_empty()).then(|| (share.clone(), user.clone(), password.clone()));
         let request = NetConnect {
             share,
             drive: self.letter,
@@ -514,6 +523,11 @@ impl NetDialog {
                 this.clear_password(cx);
                 // Opened while connecting: it goes with the dialog.
                 this.letter_list = None;
+                if result.is_ok()
+                    && let Some((share, user, password)) = saved
+                {
+                    crate::net_creds::put(&share, &user, &password);
+                }
                 match result {
                     // Connected either way; when Windows wouldn't keep the credentials the window
                     // that receives this says so after it has closed the dialog.

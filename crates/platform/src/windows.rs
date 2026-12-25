@@ -12,6 +12,7 @@ pub(crate) mod bin_evict;
 pub(crate) mod bin_usage;
 pub mod bitlocker;
 pub mod cloud;
+pub mod crypto;
 pub mod devnotify;
 pub mod diagnostics;
 pub mod disk_seeks;
